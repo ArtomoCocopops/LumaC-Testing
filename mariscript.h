@@ -1,5 +1,5 @@
-#ifndef LUMAC_H
-#define LUMAC_H
+#ifndef MARISCRIPT_H
+#define MARISCRIPT_H
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
@@ -10,7 +10,7 @@
 #include <limits.h>
 #include <ctype.h>
 #include <math.h>
-#define LUMAC_VERSION "0.3"
+#define MARISCRIPT_VERSION "0.4"
 #define CW(...) printf(__VA_ARGS__)
 static inline void CWL(const char *fmt, ...) { va_list ap; va_start(ap,fmt); vprintf(fmt,ap); va_end(ap); putchar('\n'); }
 #define CRC() getchar()
@@ -20,11 +20,20 @@ static inline char *luma_read(FILE *f, bool line) {
  if(n==cap-1){ if(cap>SIZE_MAX/2){free(s);return NULL;} cap*=2; char *p=realloc(s,cap); if(!p){free(s);return NULL;} s=p; } s[n++]=(char)c;
  } if(ferror(f)||(line && c==EOF && !n)){free(s);return NULL;} s[n]=0; return s;
 }
-static inline char *CR(void){fflush(stdout);return luma_read(stdin,true);}
+/* CR returns an owned line. The most recent CR buffer is tracked so a To*
+   conversion can consume it when used directly, e.g. ToInt(CR(), &value). */
+static _Thread_local char *luma_last_cr = NULL;
+static inline void luma_forget_cr(const char *s) {
+    if (s && s == luma_last_cr) luma_last_cr = NULL;
+}
+static inline void luma_consume_cr(const char *s) {
+    if (s && s == luma_last_cr) { free(luma_last_cr); luma_last_cr = NULL; }
+}
+static inline char *CR(void){fflush(stdout);char *s=luma_read(stdin,true);luma_last_cr=s;return s;}
 static inline bool luma_end(const char *s){while(isspace((unsigned char)*s))++s;return !*s;}
-static inline bool CRI(int *out){char *s=CR(),*e; if(!s||!out){free(s);return false;} errno=0;long v=strtol(s,&e,10);bool ok=e!=s&&!errno&&v>=INT_MIN&&v<=INT_MAX&&luma_end(e);if(ok)*out=(int)v;free(s);return ok;}
-static inline bool CRD(double *out){char *s=CR(),*e;if(!s||!out){free(s);return false;}errno=0;double v=strtod(s,&e);bool ok=e!=s&&!errno&&luma_end(e);if(ok)*out=v;free(s);return ok;}
-/* The default is intentionally malloc in version 0.3. */
+static inline bool CRI(int *out){char *s=CR(),*e; if(!s||!out){luma_consume_cr(s);return false;} errno=0;long v=strtol(s,&e,10);bool ok=e!=s&&!errno&&v>=INT_MIN&&v<=INT_MAX&&luma_end(e);if(ok)*out=(int)v;luma_consume_cr(s);return ok;}
+static inline bool CRD(double *out){char *s=CR(),*e;if(!s||!out){luma_consume_cr(s);return false;}errno=0;double v=strtod(s,&e);bool ok=e!=s&&!errno&&luma_end(e);if(ok)*out=v;luma_consume_cr(s);return ok;}
+/* New uses malloc by default; pass true to request zero-initialized calloc. */
 static inline void *luma_alloc(size_t n, size_t z, bool zero) {
     if (z && n > SIZE_MAX / z) return NULL;
     return zero ? calloc(n, z) : malloc(n * z);
@@ -35,30 +44,21 @@ static inline void *luma_resize(void *p,size_t n,size_t z){return !n||(z&&n>SIZE
 #define LUMA_NEW3(T,n,zero) luma_alloc((n),sizeof(T),(zero))
 #define New(...) LUMA_PICK(__VA_ARGS__,LUMA_NEW3,LUMA_NEW2,unused)(__VA_ARGS__)
 #define Resize(p,n) luma_resize((p),(n),sizeof(*(p)))
-#define Free(p) do {free(p);(p)=NULL;} while(0)
+#define Free(p) do {luma_forget_cr(p);free(p);(p)=NULL;} while(0)
 #define Count(a) (sizeof(a)/sizeof((a)[0]))
 #define Len(s) strlen(s)
-/* Comparisons preserve C numeric conversions, and compare string contents.
-   NULL strings sort before non-NULL strings. Operators are token arguments. */
-#define LUMA_REL(a,b,op) (strcmp(op,"==")==0 ? (a)==(b) : \
-    strcmp(op,"!=")==0 ? (a)!=(b) : strcmp(op,">")==0 ? (a)>(b) : \
-    strcmp(op,"<")==0 ? (a)<(b) : strcmp(op,">=")==0 ? (a)>=(b) : \
-    strcmp(op,"<=")==0 ? (a)<=(b) : false)
+/* Eq is deliberately string-only in v0.4. Operators are unquoted tokens. */
 static inline bool luma_cmp_str(const char *a, const char *b, const char *op) {
     int c = a == b ? 0 : !a ? -1 : !b ? 1 : strcmp(a,b);
-    return LUMA_REL(c,0,op);
+    if (!strcmp(op,"==")) return c == 0;
+    if (!strcmp(op,"!=")) return c != 0;
+    if (!strcmp(op,">")) return c > 0;
+    if (!strcmp(op,"<")) return c < 0;
+    if (!strcmp(op,">=")) return c >= 0;
+    if (!strcmp(op,"<=")) return c <= 0;
+    return false;
 }
-#define LUMA_CMP(T,S) static inline bool luma_cmp_##S(T a,T b,const char *op) { return LUMA_REL(a,b,op); }
-LUMA_CMP(int,i) LUMA_CMP(unsigned int,u) LUMA_CMP(long,l)
-LUMA_CMP(unsigned long,ul) LUMA_CMP(long long,ll) LUMA_CMP(unsigned long long,ull)
-LUMA_CMP(float,f) LUMA_CMP(double,d) LUMA_CMP(long double,ld)
-#undef LUMA_CMP
-#undef LUMA_REL
-#define LUMA_EQ3(a,op,b) _Generic((1 ? (a) : (b)), \
-    char*:luma_cmp_str, const char*:luma_cmp_str, void*:luma_cmp_str, \
-    int:luma_cmp_i, unsigned int:luma_cmp_u, long:luma_cmp_l, unsigned long:luma_cmp_ul, \
-    long long:luma_cmp_ll, unsigned long long:luma_cmp_ull, \
-    float:luma_cmp_f, double:luma_cmp_d, long double:luma_cmp_ld)((a),(b),#op)
+#define LUMA_EQ3(a,op,b) luma_cmp_str((a),(b),#op)
 #define LUMA_EQ2(a,b) LUMA_EQ3(a,==,b)
 #define Eq(...) LUMA_PICK(__VA_ARGS__,LUMA_EQ3,LUMA_EQ2,unused)(__VA_ARGS__)
 static inline bool Contains(const char*a,const char*b){return a&&b&&strstr(a,b)!=NULL;}
@@ -79,36 +79,39 @@ static inline unsigned int Abs(int x){return x<0?0u-(unsigned int)x:(unsigned in
 
 /* Text and numeric conversions. Output arguments change only on success. */
 static inline bool ToInt(const char *s, int *out) {
-    if (!s || !out) return false;
+    if (!s || !out) { luma_consume_cr(s); return false; }
     char *end;
     errno = 0;
     long n = strtol(s, &end, 10);
-    if (errno || end == s || !luma_end(end) || n < INT_MIN || n > INT_MAX) return false;
-    *out = (int)n;
-    return true;
+    bool ok = !errno && end != s && luma_end(end) && n >= INT_MIN && n <= INT_MAX;
+    if (ok) *out = (int)n;
+    luma_consume_cr(s);
+    return ok;
 }
 static inline bool ToDouble(const char *s, double *out) {
-    if (!s || !out) return false;
+    if (!s || !out) { luma_consume_cr(s); return false; }
     char *end;
     errno = 0;
     double n = strtod(s, &end);
-    if (errno || end == s || !luma_end(end)) return false;
-    *out = n;
-    return true;
+    bool ok = !errno && end != s && luma_end(end);
+    if (ok) *out = n;
+    luma_consume_cr(s);
+    return ok;
 }
 static inline bool ToFloat(const char *s, float *out) {
-    if (!s || !out) return false;
+    if (!s || !out) { luma_consume_cr(s); return false; }
     char *end;
     errno = 0;
     float n = strtof(s, &end);
-    if (errno || end == s || !luma_end(end)) return false;
-    *out = n;
-    return true;
+    bool ok = !errno && end != s && luma_end(end);
+    if (ok) *out = n;
+    luma_consume_cr(s);
+    return ok;
 }
 static inline bool CRF(float *out) {
     char *s = CR();
     bool ok = ToFloat(s, out);
-    free(s);
+    luma_consume_cr(s);
     return ok;
 }
 static inline char *luma_format(const char *fmt, ...) {
@@ -288,9 +291,9 @@ static inline void luma_reverse(void *p,size_t n,size_t width) {
 typedef struct {
     void *data;
     size_t len, capacity, element_size;
-} LumaArray;
-#define Array(T) ((LumaArray){NULL,0,0,sizeof(T)})
-static inline bool luma_push(LumaArray *a,const void *value,size_t width) {
+} MariArray;
+#define Array(T) ((MariArray){NULL,0,0,sizeof(T)})
+static inline bool luma_push(MariArray *a,const void *value,size_t width) {
     if (!a || !value || !width || width!=a->element_size || a->len==SIZE_MAX) return false;
     if (a->len==a->capacity) {
         size_t cap=a->capacity? a->capacity : 4;
@@ -307,7 +310,7 @@ static inline bool luma_push(LumaArray *a,const void *value,size_t width) {
     return true;
 }
 #define Push(a,T,...) luma_push((a),(T[]){__VA_ARGS__},sizeof(T))
-static inline bool luma_pop(LumaArray *a,void *out,size_t width) {
+static inline bool luma_pop(MariArray *a,void *out,size_t width) {
     if (!a || !out || !a->len || width!=a->element_size) return false;
     a->len--;
     memmove(out,(unsigned char*)a->data+a->len*width,width);
@@ -315,7 +318,7 @@ static inline bool luma_pop(LumaArray *a,void *out,size_t width) {
 }
 #define Pop(a,out) luma_pop((a),(out),sizeof(*(out)))
 #define At(a,T,i) (((T*)((a)->data))[(i)])
-static inline void FreeArray(LumaArray *a) {
+static inline void FreeArray(MariArray *a) {
     if (!a) return;
     free(a->data);
     a->data=NULL; a->len=0; a->capacity=0;
