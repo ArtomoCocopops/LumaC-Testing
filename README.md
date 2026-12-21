@@ -1,134 +1,222 @@
-# LumaC v0.4
+<p align="center">
+  <img src="mariscript-logo.png" alt="MariScript logo" width="420">
+</p>
 
-A header-only C11 convenience library, with unchanged native C syntax
-(`for`, `while`, `do while`, `if`, `switch`, pointers and structs).
-Include `lumac.h` next to your C file. No external dependencies.
+<h1 align="center">MariScript v0.4</h1>
 
-## Build
+<p align="center"><em>A little more bloom in C.</em></p>
 
-    gcc -std=c11 -Wall -Wextra -Werror -pedantic example.c -o example
+MariScript is a lightweight, header-only C11 convenience library. It adds handy
+helpers for strings, input/output, memory, files, math, and arrays while keeping
+C's native syntax and control flow intact: `for`, `while`, `do while`, `if`,
+`switch`, pointers, and structs remain ordinary C.
 
-## v0.4 changes
+Include `mariscript.h` in your project. There are no external library
+dependencies.
 
-- `Eq` compares **strings only**. It supports `==`, `!=`, `<`, `>`, `<=`, and `>=`.
-- `Replace`, `Split`, `StartsWith`, and `EndsWith` accept string variables as well as string literals. Their parameters are `const char *`.
-- `ToInt`, `ToDouble`, and `ToFloat` can be called directly with `CR()`, for example `ToInt(CR(), &value)`. When the input pointer is the active result of `CR()`, the conversion consumes and frees that input automatically. If conversion is called with an ordinary string variable or literal, it does not free it.
+## v0.4 — Release updates
 
-## Comparisons
+This release continues the LumaC project under its new name, **MariScript**,
+and introduces the following API changes:
 
-    char *fruit = "apple";
-    char *other = "banana";
+- **String-only `Eq`:** `Eq` now compares string contents only. It supports
+  `==`, `!=`, `<`, `>`, `<=`, and `>=`; the two-argument form remains shorthand
+  for equality. Numeric comparison through `Eq` is no longer supported.
+- **String variables:** `Replace`, `Split`, `StartsWith`, and `EndsWith` accept
+  string variables as well as string literals through their `const char *`
+  parameters.
+- **Direct input conversion:** `ToInt(CR(), &value)`, `ToDouble(CR(), &value)`,
+  and `ToFloat(CR(), &value)` are supported. When one of these functions
+  receives the active buffer returned by `CR()`, it consumes and frees that
+  buffer automatically, whether conversion succeeds or fails.
+- **Project rename:** the public header is now `mariscript.h`, the version macro
+  is `MARISCRIPT_VERSION`, and the growable-array type is `MariArray`.
 
-    if (Eq(fruit, ==, "apple")) CWL("same");
-    if (Eq(fruit, <, other)) CWL("apple comes first");
-    if (Eq("same", "same")) CWL("two-argument equality still works");
+## Getting started
 
-Comparisons use `strcmp` ordering (bytewise lexicographic ordering, not locale-aware
-sorting). NULL sorts before non-NULL. `Eq` is not for numbers or arbitrary pointers.
+```c
+#include "mariscript.h"
 
-## String variables
+int main(void) {
+    char *name = "Marigold";
 
-    char *source = "one fish, two fish";
-    char *separator = ", ";
-    char *oldText = "fish";
-    char *newText = "cat";
-
-    char *changed = Replace(source, oldText, newText);
-    size_t count = 0;
-    char **pieces = Split(source, separator, &count);
-
-    char *prefix = "one";
-    char *suffix = "fish";
-    if (StartsWith(source, prefix)) CWL("prefix matches");
-    if (EndsWith(source, suffix)) CWL("suffix matches");
-
-    Free(changed);
-    FreeSplit(pieces, count);
-
-`Replace` replaces all non-overlapping matches; an empty search string is rejected.
-`Split` uses a literal, nonempty delimiter and preserves empty fields.
-
-## Direct input conversion
+    if (StartsWith(name, "Mari")) {
+        CWL("Hello from %s!", name);
+    }
 
     int value;
+    CW("Enter a number: ");
     if (ToInt(CR(), &value)) {
         CWL("You entered %d", value);
     } else {
-        CWL("Invalid integer");
+        CWL("That was not a valid integer.");
     }
 
-    double decimal;
-    if (ToDouble(CR(), &decimal)) CWL("%.2f", decimal);
+    return 0;
+}
+```
 
-    float measurement;
-    if (ToFloat(CR(), &measurement)) CWL("%.2f", measurement);
+Compile with a C11 compiler, for example GCC:
 
-`CR()` normally returns an allocated line that you own and must release with
-`Free`. The special direct `To* (CR(), &out)` pattern consumes that particular
-`CR()` buffer automatically, on success or failure. Do not call `Free` on that
-consumed buffer. When passing a normal string variable to `ToInt`, `ToDouble`, or
-`ToFloat`, the conversion leaves ownership with the caller.
+```sh
+gcc -std=c11 -Wall -Wextra -Werror -pedantic example.c -o example
+```
 
-## Complete public API
+## Complete command reference
 
-| Command | Usage and behavior |
-| --- | --- |
-| `CW(format, ...)` | printf-style output |
-| `CWL(format, ...)` | formatted output plus newline |
-| `CR()` | allocated whole line excluding newline; NULL on EOF/error |
-| `CRI(&int)` | validated integer input, bool success |
-| `CRD(&double)` | validated double input, bool success |
-| `CRF(&float)` | validated float input, bool success |
-| `CRC()` | getchar, returns int including EOF |
-| `New(T,n[,zero])` | allocate n elements; malloc by default, calloc when zero is true |
-| `Resize(p,n)` | resize memory; assign result through a temporary |
-| `Free(p)` | free and null an owning pointer |
-| `Count(array)` | actual array length, not pointer length |
-| `Len(s)` | byte length of NUL-terminated string |
-| `Eq(a[,op],b)` | string comparison only; default operator is `==` |
-| `Contains(s,needle)` | substring search, bool |
-| `Join(a,b)` | allocated concatenated string |
-| `Swap(T,a,b)` | exchange two modifiable lvalues of exact type T |
-| `ToInt(s,&i)` | parse int; bool success, output unchanged on error |
-| `ToDouble(s,&d)` | parse double; bool success, output unchanged on error |
-| `ToFloat(s,&f)` | parse float; bool success, output unchanged on error |
-| `ToString(n)` | allocated numeric text |
-| `Upper(s)` / `Lower(s)` | allocated uppercase/lowercase copy |
-| `Trim(s)` | allocated copy without surrounding whitespace |
-| `Replace(s,from,to)` | allocated copy with all non-overlapping matches replaced |
-| `Split(s,delimiter,&count)` | allocated `char **`; literal nonempty delimiter; preserves empty fields |
-| `FreeSplit(parts,count)` | release strings and array from `Split` |
-| `StartsWith(s,prefix)` | prefix match, bool |
-| `EndsWith(s,suffix)` | suffix match, bool |
-| `WriteFile(path,text)` | create/overwrite text file, bool success |
-| `AppendFile(path,text)` | append text file, bool success |
-| `ReadFile(path)` | allocated text file contents; NULL on failure |
-| `FileExists(path)` | tests whether path opens for reading |
-| `DeleteFile(path)` | remove path, bool success |
-| `Max(a,b)` / `Min(a,b)` | larger/smaller number |
-| `Clamp(x,low,high)` | restrict to ordered bounds |
-| `Abs(i)` | unsigned magnitude of int; print with `%u` |
-| `Random(low,high)` | inclusive random int; seed with `srand` |
-| `Sort(a,n)` | ascending in-place numeric sort; NaNs last |
-| `Reverse(a,n)` | reverse n elements in place |
-| `Sum(a,n)` | long double numeric total |
-| `Average(a,n)` | long double mean; zero for empty array |
-| `Array(T)` | initialize a `LumaArray` |
-| `Push(&a,T,value)` | append one value; bool success |
-| `Pop(&a,&value)` | remove last item into variable; bool success |
-| `At(&a,T,i)` | unchecked element access |
-| `FreeArray(&a)` | free storage; array may be reused |
+| Command | Syntax | Description / behavior |
+|---|---|---|
+| `CW` | `CW(format, ...)` | `printf`-style output; returns the value returned by `printf`. |
+| `CWL` | `CWL(format, ...)` | Formatted output followed by a newline. |
+| `CR` | `CR()` | Reads one line from standard input, excluding the newline. Returns an allocated string; returns `NULL` on EOF/error. |
+| `CRI` | `CRI(&value)` | Reads and validates an `int`; returns `bool` success. |
+| `CRD` | `CRD(&value)` | Reads and validates a `double`; returns `bool` success. |
+| `CRF` | `CRF(&value)` | Reads and validates a `float`; returns `bool` success. |
+| `CRC` | `CRC()` | Reads one character with `getchar`; returns `int`, including `EOF`. |
+| `New` | `New(Type, count)` / `New(Type, count, zero)` | Allocates `count` elements. Uses `malloc` by default; uses `calloc` when `zero` is true. Returns `NULL` on allocation failure. |
+| `Resize` | `Resize(pointer, count)` | Reallocates storage for `count` elements of the pointed-to type. Assign the result through a temporary so the original pointer is not lost on failure. A zero count returns `NULL` without freeing the original allocation. |
+| `Free` | `Free(pointer)` | Frees an owned pointer and sets the pointer variable to `NULL`. |
+| `Count` | `Count(array)` | Compile-time element count of an actual array. Does not determine the length of a pointer or function parameter. |
+| `Len` | `Len(string)` | Returns the `strlen` byte length of a NUL-terminated string. |
+| `Eq` | `Eq(a, op, b)` / `Eq(a, b)` | String-content comparison. Operators: `==`, `!=`, `<`, `>`, `<=`, `>=`. Two arguments mean equality. Uses bytewise `strcmp` ordering. |
+| `Contains` | `Contains(string, needle)` | Returns `true` if `needle` occurs within `string`; otherwise `false`. |
+| `Join` | `Join(a, b)` | Returns a newly allocated string containing `a` followed by `b`; returns `NULL` for invalid input or allocation failure. |
+| `Swap` | `Swap(Type, a, b)` | Exchanges two modifiable lvalues of the exact specified type. |
+| `ToInt` | `ToInt(string, &value)` | Parses an `int`. Returns `bool`; changes the output only on success. Also consumes a direct active `CR()` result. |
+| `ToDouble` | `ToDouble(string, &value)` | Parses a `double`. Returns `bool`; changes the output only on success. Also consumes a direct active `CR()` result. |
+| `ToFloat` | `ToFloat(string, &value)` | Parses a `float`. Returns `bool`; changes the output only on success. Also consumes a direct active `CR()` result. |
+| `ToString` | `ToString(number)` | Returns an allocated string representation of a supported numeric value. Caller owns the returned string. |
+| `Upper` | `Upper(string)` | Returns an allocated uppercase copy. |
+| `Lower` | `Lower(string)` | Returns an allocated lowercase copy. |
+| `Trim` | `Trim(string)` | Returns an allocated copy with leading and trailing whitespace removed. |
+| `Replace` | `Replace(string, from, to)` | Returns an allocated copy with all non-overlapping occurrences of `from` replaced by `to`. An empty `from` is rejected. |
+| `Split` | `Split(string, delimiter, &count)` | Splits on a literal, nonempty delimiter. Returns an allocated `char **`; empty fields are retained and `count` receives the number of pieces. |
+| `FreeSplit` | `FreeSplit(parts, count)` | Frees each string and the array returned by `Split`. |
+| `StartsWith` | `StartsWith(string, prefix)` | Returns whether `string` begins with `prefix`. |
+| `EndsWith` | `EndsWith(string, suffix)` | Returns whether `string` ends with `suffix`. |
+| `WriteFile` | `WriteFile(path, text)` | Creates or overwrites a text file. Returns `bool` success. |
+| `AppendFile` | `AppendFile(path, text)` | Appends text to a file. Returns `bool` success. |
+| `ReadFile` | `ReadFile(path)` | Reads an entire file into an allocated string; returns `NULL` on failure. |
+| `FileExists` | `FileExists(path)` | Returns whether the path can be opened for reading. This is an access check, not a definitive filesystem metadata test. |
+| `DeleteFile` | `DeleteFile(path)` | Calls `remove`; returns `bool` success. Platform behavior follows the C runtime. |
+| `Max` | `Max(a, b)` | Returns the larger supported numeric value. |
+| `Min` | `Min(a, b)` | Returns the smaller supported numeric value. |
+| `Clamp` | `Clamp(value, low, high)` | Restricts a supported numeric value to the supplied bounds. Supply bounds in ascending order. |
+| `Abs` | `Abs(int_value)` | Returns the unsigned magnitude of an `int`; use `%u` to print it. |
+| `Random` | `Random(low, high)` | Returns a pseudo-random integer in the inclusive range. Reversed bounds are swapped. Seed the C generator with `srand`. |
+| `Sort` | `Sort(array, count)` | Sorts a writable numeric array in ascending order in place. Floating-point NaNs are placed last. |
+| `Reverse` | `Reverse(array, count)` | Reverses `count` elements of a writable array in place. |
+| `Sum` | `Sum(array, count)` | Returns the numeric total as `long double`. |
+| `Average` | `Average(array, count)` | Returns the mean as `long double`; returns `0` for an empty array. |
+| `Array` | `Array(Type)` | Initializes a `MariArray` for elements of `Type`. |
+| `Push` | `Push(&array, Type, value)` | Appends one value to a `MariArray`; returns `bool` success. |
+| `Pop` | `Pop(&array, &value)` | Removes the last value into the output variable; returns `false` if empty or incompatible. |
+| `At` | `At(&array, Type, index)` | Accesses an element by index. No bounds checking is performed. |
+| `FreeArray` | `FreeArray(&array)` | Frees the dynamic array's storage and resets its fields; the array can be reused. |
 
-## Ownership and limitations
+## Examples
 
-`CR`, `Join`, `ReadFile`, `ToString`, `Upper`, `Lower`, `Trim`, and `Replace`
-return owning heap strings; call `Free`, except that a `CR()` result passed directly
-to `ToInt`, `ToDouble`, or `ToFloat` is consumed by that conversion. `Split`
-requires `FreeSplit`. Text is NUL-terminated, not binary; case conversion is
-byte-based and locale-dependent, not Unicode-aware.
+### String operations
 
-`Count` only works on actual arrays, not pointers. `LumaArray` stores raw values
-by copy; `At` has no bounds checking, and `Push` may relocate storage. `Sort`,
-`Sum`, and `Average` support ordinary numeric types, not structures or strings.
-`Random` uses `rand` and is not cryptographically secure. This is standard C11,
-not C++.
+```c
+char *sentence = "one fish, two fish";
+char *delimiter = ", ";
+char *old_text = "fish";
+char *new_text = "cat";
+
+char *updated = Replace(sentence, old_text, new_text);
+size_t piece_count = 0;
+char **pieces = Split(sentence, delimiter, &piece_count);
+
+if (StartsWith(sentence, "one") && EndsWith(sentence, "fish")) {
+    CWL("The sentence matched.");
+}
+
+Free(updated);
+FreeSplit(pieces, piece_count);
+```
+
+### String comparisons
+
+```c
+char *fruit = "apple";
+char *other = "banana";
+
+if (Eq(fruit, ==, "apple")) CWL("It's an apple.");
+if (Eq(fruit, <, other)) CWL("Apple comes first alphabetically.");
+if (Eq("same", "same")) CWL("Two-argument equality works too.");
+```
+
+### Dynamic arrays
+
+```c
+MariArray values = Array(int);
+if (Push(&values, int, 10) && Push(&values, int, 20)) {
+    CWL("First value: %d", At(&values, int, 0));
+    int last;
+    if (Pop(&values, &last)) CWL("Removed: %d", last);
+}
+FreeArray(&values);
+```
+
+## Ownership, compatibility, and limitations
+
+### Memory ownership
+
+- `CR`, `Join`, `ReadFile`, `ToString`, `Upper`, `Lower`, `Trim`, and `Replace`
+  return heap-allocated strings. Release them with `Free` when finished.
+- The special direct forms `ToInt(CR(), &value)`, `ToDouble(CR(), &value)`,
+  and `ToFloat(CR(), &value)` consume the `CR()` buffer automatically. Do not
+  call `Free` on that same buffer afterward.
+- If a `CR()` result is stored and used separately instead of passed directly
+  into a `To*` conversion, the caller retains ownership and must free it.
+- `Split` returns an array of separately allocated strings. Release it with
+  `FreeSplit(parts, count)`, not with `Free` alone.
+- `New`, `Resize`, and `Array` create or manage owned storage. Check allocation
+  results before use and release owned allocations when finished.
+- `Free(pointer)` expects a simple owning pointer variable (an assignable
+  pointer lvalue); it frees it and sets it to `NULL`.
+
+### Technical limitations
+
+- MariScript targets **standard C11**. It is not a C++ library and requires a
+  compiler with C11 support, including `_Generic` and compound literals.
+- `Count` works only on an actual array in the same scope. When an array is
+  passed to a function, it becomes a pointer; pass its length separately.
+- Strings are NUL-terminated text, not binary buffers. String length is measured
+  in bytes. `Upper` and `Lower` use the C character functions and current locale;
+  they are not Unicode-aware.
+- `Eq` is string-only. It uses `strcmp` bytewise lexicographic ordering, not
+  locale-aware dictionary ordering. `NULL` is ordered before non-`NULL`.
+- `String and file helpers do not provide binary-safe file handling; `ReadFile`,
+  `WriteFile`, and `AppendFile` are text-oriented.
+- `MariArray` stores raw element bytes by value; it does not deep-copy pointed-to
+  data. Keep the element type consistent across `Array`, `Push`, `Pop`, and `At`.
+  `At` is unchecked, and `Push` may reallocate storage and invalidate pointers
+  to existing elements. Do not duplicate an owning `MariArray` and free both
+  copies.
+- `Sort`, `Sum`, and `Average` support ordinary integer and floating-point
+  element types, not structs or strings. `Sum` and `Average` use `long double`
+  and may lose precision or overflow for extreme values.
+- `Random` uses the standard `rand` generator. It is not suitable for
+  cryptography, passwords, security tokens, or other security-sensitive use.
+- Short public names such as `Free`, `Max`, `Min`, and `Array` may collide with
+  identifiers from other headers or projects.
+- This library is a convenience layer, not a replacement for learning C's
+  memory model, pointer rules, or error handling. Validate sizes, indexes,
+  pointers, and return values in your application.
+
+## Ownership and open-source status
+
+MariScript is the renamed continuation of the LumaC project. The project name
+and source are maintained by **ArtomoElChoco**. The project is intended to be
+open source; however, a specific license has not been supplied with the files
+available for this release. Add a `LICENSE` file with the license you choose
+before distributing the repository, so users have clear, legally defined
+permissions for use, modification, and redistribution.
+
+## A message from the author
+
+Hi, if you reached this far then congratulations! I hope you enjoy this library and if you have ANY suggestions, feel free to use the issues page on github or just take it and change it completly, it's OpenSource for a reason ;3
+
+\-- ArtomoElChoco --
