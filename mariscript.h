@@ -10,29 +10,30 @@
 #include <limits.h>
 #include <ctype.h>
 #include <math.h>
+#include <time.h>
 #define MARISCRIPT_VERSION "0.4"
 #define CW(...) printf(__VA_ARGS__)
 static inline void CWL(const char *fmt, ...) { va_list ap; va_start(ap,fmt); vprintf(fmt,ap); va_end(ap); putchar('\n'); }
-#define CRC() getchar()
+static inline int CRC(void) { fflush(stdout); return getchar(); }
 static inline char *luma_read(FILE *f, bool line) {
  size_t n=0, cap=64; char *s=malloc(cap); int c; if(!s)return NULL;
  while((c=fgetc(f))!=EOF && (!line || c!='\n')) {
  if(n==cap-1){ if(cap>SIZE_MAX/2){free(s);return NULL;} cap*=2; char *p=realloc(s,cap); if(!p){free(s);return NULL;} s=p; } s[n++]=(char)c;
- } if(ferror(f)||(line && c==EOF && !n)){free(s);return NULL;} s[n]=0; return s;
+ } if(ferror(f)||(line && c==EOF && !n)){free(s);return NULL;} if(line && n && s[n-1]=='\r') n--; s[n]=0; return s;
 }
-/* CR returns an owned line. The most recent CR buffer is tracked so a To*
-   conversion can consume it when used directly, e.g. ToInt(CR(), &value). */
-static _Thread_local char *luma_last_cr = NULL;
-static inline void luma_forget_cr(const char *s) {
-    if (s && s == luma_last_cr) luma_last_cr = NULL;
-}
-static inline void luma_consume_cr(const char *s) {
-    if (s && s == luma_last_cr) { free(luma_last_cr); luma_last_cr = NULL; }
-}
-static inline char *CR(void){fflush(stdout);char *s=luma_read(stdin,true);luma_last_cr=s;return s;}
+/* CR returns an owned line. */
+static inline char *CR(void){fflush(stdout);return luma_read(stdin,true);}
 static inline bool luma_end(const char *s){while(isspace((unsigned char)*s))++s;return !*s;}
-static inline bool CRI(int *out){char *s=CR(),*e; if(!s||!out){luma_consume_cr(s);return false;} errno=0;long v=strtol(s,&e,10);bool ok=e!=s&&!errno&&v>=INT_MIN&&v<=INT_MAX&&luma_end(e);if(ok)*out=(int)v;luma_consume_cr(s);return ok;}
-static inline bool CRD(double *out){char *s=CR(),*e;if(!s||!out){luma_consume_cr(s);return false;}errno=0;double v=strtod(s,&e);bool ok=e!=s&&!errno&&luma_end(e);if(ok)*out=v;luma_consume_cr(s);return ok;}
+/* True when a To* argument was written as CR() itself. */
+static inline bool luma_is_cr(const char *expr) {
+    const char *want = "CR";
+    for (; *expr; expr++) {
+        if (isspace((unsigned char)*expr) || *expr=='(' || *expr==')') continue;
+        if (*expr != *want) return false;
+        want++;
+    }
+    return !*want;
+}
 /* New uses malloc by default; pass true to request zero-initialized calloc. */
 static inline void *luma_alloc(size_t n, size_t z, bool zero) {
     if (z && n > SIZE_MAX / z) return NULL;
@@ -44,7 +45,7 @@ static inline void *luma_resize(void *p,size_t n,size_t z){return !n||(z&&n>SIZE
 #define LUMA_NEW3(T,n,zero) luma_alloc((n),sizeof(T),(zero))
 #define New(...) LUMA_PICK(__VA_ARGS__,LUMA_NEW3,LUMA_NEW2,unused)(__VA_ARGS__)
 #define Resize(p,n) luma_resize((p),(n),sizeof(*(p)))
-#define Free(p) do {luma_forget_cr(p);free(p);(p)=NULL;} while(0)
+#define Free(p) do {free(p);(p)=NULL;} while(0)
 #define Count(a) (sizeof(a)/sizeof((a)[0]))
 #define Len(s) strlen(s)
 /* Eq is deliberately string-only in v0.4. Operators are unquoted tokens. */
@@ -64,10 +65,10 @@ static inline bool luma_cmp_str(const char *a, const char *b, const char *op) {
 static inline bool Contains(const char*a,const char*b){return a&&b&&strstr(a,b)!=NULL;}
 static inline char *Join(const char*a,const char*b){if(!a||!b)return NULL;size_t x=strlen(a),y=strlen(b);if(x>=SIZE_MAX-y)return NULL;char *s=malloc(x+y+1);if(s){memcpy(s,a,x);memcpy(s+x,b,y+1);}return s;}
 #define Swap(T,a,b) do {T *luma_a_=&(a),*luma_b_=&(b),luma_tmp_=*luma_a_;*luma_a_=*luma_b_;*luma_b_=luma_tmp_;} while(0)
-static inline bool luma_write(const char *path,const char *s,const char *mode){FILE*f=fopen(path,mode);if(!f)return false;bool ok=fputs(s,f)>=0;return fclose(f)==0&&ok;}
+static inline bool luma_write(const char *path,const char *s,const char *mode){if(!path||!s)return false;FILE*f=fopen(path,mode);if(!f)return false;bool ok=fputs(s,f)>=0;return fclose(f)==0&&ok;}
 static inline bool WriteFile(const char*p,const char*s){return luma_write(p,s,"w");}
 static inline bool AppendFile(const char*p,const char*s){return luma_write(p,s,"a");}
-static inline char *ReadFile(const char*p){FILE*f=fopen(p,"r");if(!f)return NULL;char*s=luma_read(f,false);if(fclose(f)!=0){free(s);return NULL;}return s;}
+static inline char *ReadFile(const char*p){if(!p)return NULL;FILE*f=fopen(p,"r");if(!f)return NULL;char*s=luma_read(f,false);if(fclose(f)!=0){free(s);return NULL;}return s;}
 #define LUMA_MATH(T,S) static inline T luma_max_##S(T a,T b){return a>b?a:b;} static inline T luma_min_##S(T a,T b){return a<b?a:b;} static inline T luma_clamp_##S(T x,T a,T b){return x<a?a:x>b?b:x;}
 LUMA_MATH(int,i) LUMA_MATH(unsigned int,u) LUMA_MATH(long,l) LUMA_MATH(unsigned long,ul) LUMA_MATH(long long,ll) LUMA_MATH(unsigned long long,ull) LUMA_MATH(float,f) LUMA_MATH(double,d) LUMA_MATH(long double,ld)
 #undef LUMA_MATH
@@ -78,42 +79,55 @@ LUMA_MATH(int,i) LUMA_MATH(unsigned int,u) LUMA_MATH(long,l) LUMA_MATH(unsigned 
 static inline unsigned int Abs(int x){return x<0?0u-(unsigned int)x:(unsigned int)x;}
 
 /* Text and numeric conversions. Output arguments change only on success. */
-static inline bool ToInt(const char *s, int *out) {
-    if (!s || !out) { luma_consume_cr(s); return false; }
+static inline bool luma_parse_int(const char *s, int *out) {
+    if (!s || !out) return false;
     char *end;
     errno = 0;
     long n = strtol(s, &end, 10);
     bool ok = !errno && end != s && luma_end(end) && n >= INT_MIN && n <= INT_MAX;
     if (ok) *out = (int)n;
-    luma_consume_cr(s);
     return ok;
 }
-static inline bool ToDouble(const char *s, double *out) {
-    if (!s || !out) { luma_consume_cr(s); return false; }
+static inline bool luma_to_int(const char *s, int *out, bool owned) {
+    bool ok = luma_parse_int(s, out);
+    if (owned) free((void*)s);
+    return ok;
+}
+static inline bool luma_parse_double(const char *s, double *out) {
+    if (!s || !out) return false;
     char *end;
     errno = 0;
     double n = strtod(s, &end);
     bool ok = !errno && end != s && luma_end(end);
     if (ok) *out = n;
-    luma_consume_cr(s);
     return ok;
 }
-static inline bool ToFloat(const char *s, float *out) {
-    if (!s || !out) { luma_consume_cr(s); return false; }
+static inline bool luma_to_double(const char *s, double *out, bool owned) {
+    bool ok = luma_parse_double(s, out);
+    if (owned) free((void*)s);
+    return ok;
+}
+static inline bool luma_parse_float(const char *s, float *out) {
+    if (!s || !out) return false;
     char *end;
     errno = 0;
     float n = strtof(s, &end);
     bool ok = !errno && end != s && luma_end(end);
     if (ok) *out = n;
-    luma_consume_cr(s);
     return ok;
 }
-static inline bool CRF(float *out) {
-    char *s = CR();
-    bool ok = ToFloat(s, out);
-    luma_consume_cr(s);
+static inline bool luma_to_float(const char *s, float *out, bool owned) {
+    bool ok = luma_parse_float(s, out);
+    if (owned) free((void*)s);
     return ok;
 }
+/* The buffer is freed only when the argument is literally CR(). */
+#define ToInt(s,out) luma_to_int((s),(out),luma_is_cr(#s))
+#define ToDouble(s,out) luma_to_double((s),(out),luma_is_cr(#s))
+#define ToFloat(s,out) luma_to_float((s),(out),luma_is_cr(#s))
+static inline bool CRI(int *out) { return luma_to_int(CR(), out, true); }
+static inline bool CRD(double *out) { return luma_to_double(CR(), out, true); }
+static inline bool CRF(float *out) { return luma_to_float(CR(), out, true); }
 static inline char *luma_format(const char *fmt, ...) {
     va_list ap, copy;
     va_start(ap, fmt);
@@ -229,13 +243,26 @@ static inline bool DeleteFile(const char *path) {
     return path && remove(path)==0;
 }
 
-/* Non-cryptographic, inclusive integer range. Call srand to seed. */
+/* The generator is seeded with the current time automatically. */
+#if defined(__GNUC__)
+__attribute__((constructor)) static void luma_seed(void) { srand((unsigned int)time(NULL)); }
+#define LUMA_ENSURE_SEEDED() ((void)0)
+#else
+static inline void luma_seed_once(void) {
+    static bool seeded = false;
+    if (!seeded) { srand((unsigned int)time(NULL)); seeded = true; }
+}
+#define LUMA_ENSURE_SEEDED() luma_seed_once()
+#endif
+
+/* Non-cryptographic, inclusive integer range. */
 static inline unsigned int luma_random_bit(void) {
     int r;
     do { r=rand(); } while (RAND_MAX%2==0 && r==RAND_MAX);
     return (unsigned int)r & 1u;
 }
 static inline int Random(int low, int high) {
+    LUMA_ENSURE_SEEDED();
     if (low>high) { int t=low; low=high; high=t; }
     unsigned int span=(unsigned int)high-(unsigned int)low;
     unsigned int mask=span;
@@ -258,6 +285,18 @@ static inline int luma_order_##S(const void *a,const void *b) { \
     if (isnan((long double)y)) return -1; \
     return (x>y)-(x<y); \
 } \
+static inline T luma_amax_##S(const T *a,size_t n) { \
+    if (!a || !n) return 0; \
+    T best=a[0]; \
+    for(size_t i=1;i<n;i++) if (isnan((long double)best) || a[i]>best) best=a[i]; \
+    return best; \
+} \
+static inline T luma_amin_##S(const T *a,size_t n) { \
+    if (!a || !n) return 0; \
+    T best=a[0]; \
+    for(size_t i=1;i<n;i++) if (isnan((long double)best) || a[i]<best) best=a[i]; \
+    return best; \
+} \
 static inline void luma_sort_##S(T *a,size_t n) { if (n>1) qsort(a,n,sizeof(T),luma_order_##S); } \
 static inline long double luma_sum_##S(const T *a,size_t n) { long double sum=0; for(size_t i=0;i<n;i++) sum+=(long double)a[i]; return sum; } \
 static inline long double luma_average_##S(const T *a,size_t n) { return n ? luma_sum_##S(a,n)/(long double)n : 0; }
@@ -277,6 +316,9 @@ LUMA_ARRAY_OPS(float,f) LUMA_ARRAY_OPS(double,d) LUMA_ARRAY_OPS(long double,ld)
 #define Sort(a,n) LUMA_ARR_SELECT(sort,a)((a),(n))
 #define Sum(a,n) LUMA_ARR_SELECT(sum,a)((a),(n))
 #define Average(a,n) LUMA_ARR_SELECT(average,a)((a),(n))
+#define MaxArray(a,n) LUMA_ARR_SELECT(amax,a)((a),(n))
+#define MinArray(a,n) LUMA_ARR_SELECT(amin,a)((a),(n))
+#define SumArray(a,n) Sum((a),(n))
 static inline void luma_reverse(void *p,size_t n,size_t width) {
     unsigned char *a=p;
     for(size_t i=0;i<n/2;i++) for(size_t j=0;j<width;j++) {
