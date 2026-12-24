@@ -11,7 +11,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <time.h>
-#define MARISCRIPT_VERSION "0.4"
+#define MARISCRIPT_VERSION "0.6"
 #define CW(...) printf(__VA_ARGS__)
 static inline void CWL(const char *fmt, ...) { va_list ap; va_start(ap,fmt); vprintf(fmt,ap); va_end(ap); putchar('\n'); }
 static inline int CRC(void) { fflush(stdout); return getchar(); }
@@ -329,13 +329,13 @@ static inline void luma_reverse(void *p,size_t n,size_t width) {
 }
 #define Reverse(a,n) luma_reverse((a),(n),sizeof(*(a)))
 
-/* Growable, owning arrays. Use the same element type for Array/Push/At. */
+/* Growable, owning lists. Use the same element type for Array/Push/At. */
 typedef struct {
     void *data;
     size_t len, capacity, element_size;
-} MariArray;
-#define Array(T) ((MariArray){NULL,0,0,sizeof(T)})
-static inline bool luma_push(MariArray *a,const void *value,size_t width) {
+} MariList;
+#define List(T) ((MariList){NULL,0,0,sizeof(T)})
+static inline bool luma_push(MariList *a,const void *value,size_t width) {
     if (!a || !value || !width || width!=a->element_size || a->len==SIZE_MAX) return false;
     if (a->len==a->capacity) {
         size_t cap=a->capacity? a->capacity : 4;
@@ -352,7 +352,7 @@ static inline bool luma_push(MariArray *a,const void *value,size_t width) {
     return true;
 }
 #define Push(a,T,...) luma_push((a),(T[]){__VA_ARGS__},sizeof(T))
-static inline bool luma_pop(MariArray *a,void *out,size_t width) {
+static inline bool luma_pop(MariList *a,void *out,size_t width) {
     if (!a || !out || !a->len || width!=a->element_size) return false;
     a->len--;
     memmove(out,(unsigned char*)a->data+a->len*width,width);
@@ -360,7 +360,7 @@ static inline bool luma_pop(MariArray *a,void *out,size_t width) {
 }
 #define Pop(a,out) luma_pop((a),(out),sizeof(*(out)))
 #define At(a,T,i) (((T*)((a)->data))[(i)])
-static inline void FreeArray(MariArray *a) {
+static inline void FreeList(MariList *a) {
     if (!a) return;
     free(a->data);
     a->data=NULL; a->len=0; a->capacity=0;

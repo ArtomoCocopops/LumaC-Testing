@@ -1,24 +1,24 @@
 <p align="center">
   <img src="mariscript-logo.png" alt="MariScript logo" width="420">
 </p>
-
-<h1 align="center">MariScript v0.5</h1>
-
+ 
+<h1 align="center">MariScript v0.4</h1>
+ 
 <p align="center"><em>A little more bloom in C.</em></p>
-
+ 
 MariScript is a lightweight, header-only C11 convenience library. It adds handy
-helpers for strings, input/output, memory, files, math, and arrays while keeping
+helpers for strings, input/output, memory, files, math, arrays, and lists while keeping
 C's native syntax and control flow intact: `for`, `while`, `do while`, `if`,
 `switch`, pointers, and structs remain ordinary C.
-
+ 
 Include `mariscript.h` in your project. There are no external library
 dependencies.
-
-## v0.5 — Release updates
-
+ 
+## v0.4 — Release updates
+ 
 This release continues the LumaC project under its new name, **MariScript**,
 and introduces the following API changes:
-
+ 
 - **String-only `Eq`:** `Eq` now compares string contents only. It supports
   `==`, `!=`, `<`, `>`, `<=`, and `>=`; the two-argument form remains shorthand
   for equality. Numeric comparison through `Eq` is no longer supported.
@@ -31,22 +31,23 @@ and introduces the following API changes:
   automatically, whether conversion succeeds or fails. Stored strings are never
   freed by these functions.
 - **Array helpers:** `MaxArray`, `MinArray`, and `SumArray`.
+- **Lists:** dynamic arrays are now lists: `MariList`, `List(T)`, and `FreeList`.
 - **Automatic seeding:** the random generator is seeded with `time(NULL)`.
 - **Project rename:** the public header is now `mariscript.h`, the version macro
-  is `MARISCRIPT_VERSION`, and the growable-array type is `MariArray`.
-
+  is `MARISCRIPT_VERSION`, and the list type is `MariList`.
+ 
 ## Getting started
-
+ 
 ```c
 #include "mariscript.h"
-
+ 
 int main(void) {
     char *name = "Marigold";
-
+ 
     if (StartsWith(name, "Mari")) {
         CWL("Hello from %s!", name);
     }
-
+ 
     int value;
     CW("Enter a number: ");
     if (ToInt(CR(), &value)) {
@@ -54,19 +55,19 @@ int main(void) {
     } else {
         CWL("That was not a valid integer.");
     }
-
+ 
     return 0;
 }
 ```
-
+ 
 Compile with a C11 compiler, for example GCC:
-
+ 
 ```sh
 gcc -std=c11 -Wall -Wextra -Werror -pedantic example.c -o example
 ```
-
+ 
 ## Complete command reference
-
+ 
 | Command | Syntax | Description / behavior |
 |---|---|---|
 | `CW` | `CW(format, ...)` | `printf`-style output; returns the value returned by `printf`. |
@@ -114,61 +115,61 @@ gcc -std=c11 -Wall -Wextra -Werror -pedantic example.c -o example
 | `MaxArray` | `MaxArray(array, count)` | Returns the largest element; `0` for an empty array. NaNs are skipped unless all elements are NaN. |
 | `MinArray` | `MinArray(array, count)` | Returns the smallest element; `0` for an empty array. NaNs are skipped unless all elements are NaN. |
 | `SumArray` | `SumArray(array, count)` | Same as `Sum`. |
-| `Array` | `Array(Type)` | Initializes a `MariArray` for elements of `Type`. |
-| `Push` | `Push(&array, Type, value)` | Appends one value to a `MariArray`; returns `bool` success. |
-| `Pop` | `Pop(&array, &value)` | Removes the last value into the output variable; returns `false` if empty or incompatible. |
-| `At` | `At(&array, Type, index)` | Accesses an element by index. No bounds checking is performed. |
-| `FreeArray` | `FreeArray(&array)` | Frees the dynamic array's storage and resets its fields; the array can be reused. |
-
+| `List` | `List(Type)` | Initializes a `MariList` for elements of `Type`. |
+| `Push` | `Push(&list, Type, value)` | Appends one value to a `MariList`; returns `bool` success. |
+| `Pop` | `Pop(&list, &value)` | Removes the last value into the output variable; returns `false` if empty or incompatible. |
+| `At` | `At(&list, Type, index)` | Accesses an element by index. No bounds checking is performed. |
+| `FreeList` | `FreeList(&list)` | Frees the list's storage and resets its fields; the list can be reused. |
+ 
 ## Examples
-
+ 
 ### String operations
-
+ 
 ```c
 char *sentence = "one fish, two fish";
 char *delimiter = ", ";
 char *old_text = "fish";
 char *new_text = "cat";
-
+ 
 char *updated = Replace(sentence, old_text, new_text);
 size_t piece_count = 0;
 char **pieces = Split(sentence, delimiter, &piece_count);
-
+ 
 if (StartsWith(sentence, "one") && EndsWith(sentence, "fish")) {
     CWL("The sentence matched.");
 }
-
+ 
 Free(updated);
 FreeSplit(pieces, piece_count);
 ```
-
+ 
 ### String comparisons
-
+ 
 ```c
 char *fruit = "apple";
 char *other = "banana";
-
+ 
 if (Eq(fruit, ==, "apple")) CWL("It's an apple.");
 if (Eq(fruit, <, other)) CWL("Apple comes first alphabetically.");
 if (Eq("same", "same")) CWL("Two-argument equality works too.");
 ```
-
-### Dynamic arrays
-
+ 
+### Lists
+ 
 ```c
-MariArray values = Array(int);
+MariList values = List(int);
 if (Push(&values, int, 10) && Push(&values, int, 20)) {
     CWL("First value: %d", At(&values, int, 0));
     int last;
     if (Pop(&values, &last)) CWL("Removed: %d", last);
 }
-FreeArray(&values);
+FreeList(&values);
 ```
-
+ 
 ## Ownership, compatibility, and limitations
-
+ 
 ### Memory ownership
-
+ 
 - `CR`, `Join`, `ReadFile`, `ToString`, `Upper`, `Lower`, `Trim`, and `Replace`
   return heap-allocated strings. Release them with `Free` when finished.
 - The special direct forms `ToInt(CR(), &value)`, `ToDouble(CR(), &value)`,
@@ -178,13 +179,13 @@ FreeArray(&values);
   into a `To*` conversion, the caller retains ownership and must free it.
 - `Split` returns an array of separately allocated strings. Release it with
   `FreeSplit(parts, count)`, not with `Free` alone.
-- `New`, `Resize`, and `Array` create or manage owned storage. Check allocation
+- `New`, `Resize`, and `List` create or manage owned storage. Check allocation
   results before use and release owned allocations when finished.
 - `Free(pointer)` expects a simple owning pointer variable (an assignable
   pointer lvalue); it frees it and sets it to `NULL`.
-
+ 
 ### Technical limitations
-
+ 
 - MariScript targets **standard C11**. It is not a C++ library and requires a
   compiler with C11 support, including `_Generic` and compound literals.
 - `Count` works only on an actual array in the same scope. When an array is
@@ -196,33 +197,34 @@ FreeArray(&values);
   locale-aware dictionary ordering. `NULL` is ordered before non-`NULL`.
 - String and file helpers do not provide binary-safe file handling; `ReadFile`,
   `WriteFile`, and `AppendFile` are text-oriented.
-- `MariArray` stores raw element bytes by value; it does not deep-copy pointed-to
-  data. Keep the element type consistent across `Array`, `Push`, `Pop`, and `At`.
+- `MariList` stores raw element bytes by value; it does not deep-copy pointed-to
+  data. Keep the element type consistent across `List`, `Push`, `Pop`, and `At`.
   `At` is unchecked, and `Push` may reallocate storage and invalidate pointers
-  to existing elements. Do not duplicate an owning `MariArray` and free both
+  to existing elements. Do not duplicate an owning `MariList` and free both
   copies.
 - `Sort`, `Sum`, and `Average` support ordinary integer and floating-point
   element types, not structs or strings. `Sum` and `Average` use `long double`
   and may lose precision or overflow for extreme values.
 - `Random` uses the standard `rand` generator. It is not suitable for
   cryptography, passwords, security tokens, or other security-sensitive use.
-- Short public names such as `Free`, `Max`, `Min`, and `Array` may collide with
+- Short public names such as `Free`, `Max`, `Min`, and `List` may collide with
   identifiers from other headers or projects.
 - This library is a convenience layer, not a replacement for learning C's
   memory model, pointer rules, or error handling. Validate sizes, indexes,
   pointers, and return values in your application.
-
+ 
 ## Ownership and open-source status
-
+ 
 MariScript is the renamed continuation of the LumaC project. The project name
 and source are maintained by **ArtomoElChoco**. The project is intended to be
 open source; however, a specific license has not been supplied with the files
 available for this release. Add a `LICENSE` file with the license you choose
 before distributing the repository, so users have clear, legally defined
 permissions for use, modification, and redistribution.
-
+ 
 ## A message from the author
-
+ 
 Hi, if you reached this far then congratulations! I hope you enjoy this library and if you have ANY suggestions, feel free to use the issues page on github or just take it and change it completly, it's OpenSource for a reason ;3
-
+ 
 \-- ArtomoElChoco --
+ 
