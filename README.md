@@ -2,7 +2,7 @@
   <img src="mariscript-logo.png" alt="MariScript logo" width="420">
 </p>
  
-<h1 align="center">MariScript v0.4</h1>
+<h1 align="center">MariScript v0.6</h1>
  
 <p align="center"><em>A little more bloom in C.</em></p>
  
@@ -14,7 +14,7 @@ C's native syntax and control flow intact: `for`, `while`, `do while`, `if`,
 Include `mariscript.h` in your project. There are no external library
 dependencies.
  
-## v0.4 — Release updates
+## v0.6 — Release updates
  
 This release continues the LumaC project under its new name, **MariScript**,
 and introduces the following API changes:
